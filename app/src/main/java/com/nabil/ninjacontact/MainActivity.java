@@ -1,4 +1,3 @@
-
 package com.nabil.ninjacontact;
 
 import android.app.Activity;
@@ -6,77 +5,85 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.widget.Toast;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
-
-    private String phone = "";
+    private String rawNumber = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        receiveNumber(getIntent());
+        handleIncomingNumber(getIntent());
     }
 
-    private void receiveNumber(Intent intent) {
-        Uri data = intent.getData();
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingNumber(intent);
+    }
 
-        if (data == null) {
-            Toast.makeText(this, "افتح التطبيق من نينجا", Toast.LENGTH_LONG).show();
-            finish();
-            return;
+    private void handleIncomingNumber(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data != null) {
+            rawNumber = data.getSchemeSpecificPart();
+            if (rawNumber == null) rawNumber = "";
+            showChoices();
+        } else {
+            new AlertDialog.Builder(this)
+                .setTitle("Ninja Contact")
+                .setMessage("افتح التطبيق من زر الاتصال داخل نينجا لاستقبال الرقم.")
+                .setPositiveButton("حسناً", (d, w) -> finish())
+                .show();
         }
-
-        phone = data.getSchemeSpecificPart();
-        showOptions();
     }
 
-    private void showOptions() {
+    private String digitsOnly(String value) {
+        return value.replaceAll("[^0-9]", "");
+    }
+
+    private String toInternationalNumber(String value) {
+        String n = digitsOnly(value);
+        // تحويل أرقام الجوال السعودية المحلية إلى الصيغة الدولية.
+        if (n.startsWith("05") && n.length() == 10) return "966" + n.substring(1);
+        if (n.startsWith("5") && n.length() == 9) return "966" + n;
+        if (n.startsWith("00966")) return n.substring(2);
+        return n;
+    }
+
+    private void showChoices() {
+        String display = rawNumber.replace("%20", " ").trim();
         new AlertDialog.Builder(this)
-            .setTitle("اختر طريقة التواصل")
-            .setItems(new String[]{
-                "اتصال هاتفي",
-                "واتساب",
-                "نسخ الرقم"
-            }, (dialog, which) -> {
-
+            .setTitle("التواصل مع: " + display)
+            .setItems(new String[]{"اتصال هاتفي", "واتساب", "نسخ الرقم"}, (dialog, which) -> {
                 if (which == 0) {
-                    Intent call = new Intent(
-                        Intent.ACTION_DIAL,
-                        Uri.parse("tel:" + phone)
-                    );
+                    Intent call = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", rawNumber, null));
                     startActivity(call);
-
+                    finish();
                 } else if (which == 1) {
-                    String number = phone.replaceAll("[^0-9]", "");
-
-                    if (number.startsWith("05") && number.length() == 10)
-                        number = "966" + number.substring(1);
-                    else if (number.startsWith("5") && number.length() == 9)
-                        number = "966" + number;
-
-                    Intent wa = new Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://wa.me/" + number)
-                    );
-                    startActivity(wa);
-
-                } else {
-                    ClipboardManager clipboard =
-                        (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-
-                    clipboard.setPrimaryClip(
-                        ClipData.newPlainText("phone", phone)
-                    );
-
+                    String number = toInternationalNumber(rawNumber);
+                    if (number.isEmpty()) {
+                        Toast.makeText(this, "الرقم غير صالح", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String url = "https://wa.me/" + number;
+                    Intent wa = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    try {
+                        startActivity(wa);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "تعذر فتح واتساب", Toast.LENGTH_LONG).show();
+                    }
+                    finish();
+                } else if (which == 2) {
+                    android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("phone", rawNumber));
                     Toast.makeText(this, "تم نسخ الرقم", Toast.LENGTH_SHORT).show();
+                    finish();
                 }
-
-                finish();
             })
+            .setOnCancelListener(d -> finish())
             .show();
     }
 }
