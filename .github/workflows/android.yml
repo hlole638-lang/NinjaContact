@@ -22,7 +22,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-
+      - name: Accept Android Licenses
+        run: yes | sdkmanager --licenses
+        
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
